@@ -1,0 +1,547 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Athletics Day</title>
+  <style>
+    :root {
+      --bg: #f7fafc;
+      --card: #ffffff;
+      --accent: #2b6cb0;
+      --muted: #6b7280;
+      --success: #16a34a;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html,
+    body {
+      height: 100%;
+    }
+
+    body {
+      font-family: Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: #111;
+    }
+
+    .container {
+      max-width: 980px;
+      margin: 24px auto;
+      padding: 0 16px;
+    }
+
+    .site-header {
+      background: linear-gradient(90deg, var(--accent), #4c9bd6);
+      color: #fff;
+      padding: 20px 0;
+    }
+
+    .site-header h1 {
+      font-size: 1.6rem;
+      margin-bottom: 6px;
+    }
+
+    .tagline {
+      opacity: 0.95;
+    }
+
+    .panel {
+      background: var(--card);
+      padding: 16px;
+      border-radius: 8px;
+      box-shadow: 0 1px 3px rgba(2, 6, 23, 0.06);
+      margin-bottom: 16px;
+    }
+
+    .panel h2 {
+      margin-bottom: 12px;
+    }
+
+    .controls {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    input,
+    select,
+    button {
+      font-family: inherit;
+      font-size: 0.95rem;
+    }
+
+    input,
+    select {
+      padding: 8px;
+      border: 1px solid #e6e9ef;
+      border-radius: 6px;
+      flex: 1;
+    }
+
+    button {
+      padding: 8px 12px;
+      background: var(--accent);
+      color: #fff;
+      border: 0;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+
+    .list {
+      list-style: none;
+      margin-top: 12px;
+    }
+
+    .list li {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px;
+      border-radius: 6px;
+      border: 1px solid #f0f3f7;
+      margin-bottom: 8px;
+    }
+
+    .list li .meta {
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 12px;
+    }
+
+    .table th,
+    .table td {
+      border: 1px solid #eef2f6;
+      padding: 8px;
+      text-align: left;
+    }
+
+    .hidden {
+      display: none;
+    }
+
+    .event-scoreboard {
+      margin-top: 12px;
+      border-top: 1px solid #f3f6fa;
+      padding-top: 12px;
+    }
+
+    .event-scoreboard h3 {
+      margin: 0 0 8px 0;
+      font-size: 1.05rem;
+    }
+
+    .delete-result {
+      background: #ef4444;
+      border: 0;
+      color: #fff;
+      padding: 6px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    .delete-result:hover {
+      opacity: 0.9;
+    }
+
+    .site-footer {
+      padding: 12px 0;
+    }
+
+    .footer-actions {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-top: 8px;
+    }
+
+    @media (min-width: 900px) {
+      main.container {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+      }
+
+      #scoreboard-panel {
+        grid-column: 1 / -1;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <header class="site-header">
+    <div class="container">
+      <h1>Athletics Day</h1>
+      <p class="tagline">Plan events, register participants, and track results.</p>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="panel" id="events-panel">
+      <h2>Events</h2>
+      <div class="controls">
+        <input id="new-event-name" placeholder="New event name" />
+        <button id="add-event">Add Event</button>
+      </div>
+      <ul id="events-list" class="list"></ul>
+    </section>
+
+    <section class="panel" id="participants-panel">
+      <h2>Participants</h2>
+      <form id="participant-form">
+        <input id="participant-name" placeholder="Name" required />
+        <input id="participant-team" placeholder="Team / House" />
+        <select id="participant-event">
+          <option value="">Select event</option>
+        </select>
+        <button type="submit">Register</button>
+      </form>
+      <ul id="participants-list" class="list"></ul>
+    </section>
+
+    <section class="panel" id="scoreboard-panel">
+      <h2>Scoreboard</h2>
+      <div id="scoreboard-empty">No events or results yet.</div>
+      <div id="scoreboard-container"></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <small>Export and import are stored locally in your browser.</small>
+      <div class="footer-actions">
+        <button id="export-data">Export JSON</button>
+        <button id="share-url">Share URL</button>
+        <input id="import-file" type="file" accept="application/json" />
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (() => {
+      const qs = s => document.querySelector(s);
+      const qsAll = s => document.querySelectorAll(s);
+
+      const KEY = 'athletics_day_data_v1';
+      let state = { events: [], participants: [], results: [] };
+
+      function save() {
+        localStorage.setItem(KEY, JSON.stringify(state));
+      }
+
+      function load() {
+        const raw = localStorage.getItem(KEY);
+        if (raw) state = JSON.parse(raw);
+      }
+
+      // DOM refs
+      const elements = {
+        eventsList: qs('#events-list'),
+        addEventBtn: qs('#add-event'),
+        newEventName: qs('#new-event-name'),
+        participantForm: qs('#participant-form'),
+        participantName: qs('#participant-name'),
+        participantTeam: qs('#participant-team'),
+        participantEvent: qs('#participant-event'),
+        participantsList: qs('#participants-list'),
+        scoreboardContainer: qs('#scoreboard-container'),
+        scoreboardEmpty: qs('#scoreboard-empty'),
+        shareBtn: qs('#share-url'),
+        exportBtn: qs('#export-data'),
+        importFile: qs('#import-file')
+      };
+
+      // Utilities
+      const id = (prefix = 'id') => prefix + '_' + Math.random().toString(36).slice(2, 9);
+
+      // Render
+      function renderEvents() {
+        elements.eventsList.innerHTML = '';
+        elements.participantEvent.innerHTML = '<option value="">Select event</option>';
+        state.events.forEach(ev => {
+          const li = document.createElement('li');
+          li.innerHTML = `<span>${ev.name}</span><div><button data-id="${ev.id}" class="remove-event">Remove</button></div>`;
+          elements.eventsList.appendChild(li);
+          const opt = document.createElement('option');
+          opt.value = ev.id;
+          opt.textContent = ev.name;
+          elements.participantEvent.appendChild(opt);
+        });
+      }
+
+      function renderParticipants() {
+        elements.participantsList.innerHTML = '';
+        if (state.participants.length === 0) {
+          elements.participantsList.innerHTML = '<li class="meta">No participants registered.</li>';
+          return;
+        }
+        state.participants.forEach(p => {
+          const li = document.createElement('li');
+          const ev = state.events.find(e => e.id === p.eventId);
+          li.innerHTML = `<div><strong>${p.name}</strong><div class="meta">${p.team || ''} — ${ev ? ev.name : '—'}</div></div>
+            <div><button data-id="${p.id}" class="add-result">Add Result</button> <button data-id="${p.id}" class="remove-participant">Remove</button></div>`;
+          elements.participantsList.appendChild(li);
+        });
+      }
+
+      function renderScoreboard() {
+        const container = elements.scoreboardContainer;
+        container.innerHTML = '';
+        if (!state.events.length) {
+          elements.scoreboardEmpty.classList.remove('hidden');
+          return;
+        }
+        const hasResults = state.results.length > 0;
+        if (!hasResults) elements.scoreboardEmpty.classList.remove('hidden');
+        else elements.scoreboardEmpty.classList.add('hidden');
+
+        state.events.forEach(ev => {
+          const evDiv = document.createElement('div');
+          evDiv.className = 'event-scoreboard';
+          const h3 = document.createElement('h3');
+          h3.textContent = ev.name;
+          evDiv.appendChild(h3);
+
+          const evResults = state.results.filter(r => r.eventId === ev.id);
+          if (!evResults.length) {
+            const note = document.createElement('div');
+            note.className = 'meta';
+            note.textContent = 'No results yet for this event.';
+            evDiv.appendChild(note);
+          } else {
+            const table = document.createElement('table');
+            table.className = 'table';
+            table.innerHTML =
+              '<thead><tr><th>Participant</th><th>Team</th><th>Result</th><th>Actions</th></tr></thead>';
+            const tbody = document.createElement('tbody');
+            evResults.forEach(r => {
+              const p = state.participants.find(x => x.id === r.participantId) || {};
+              const tr = document.createElement('tr');
+              tr.innerHTML = `<td>${p.name || '—'}</td><td>${p.team || ''}</td><td>${r.result}</td><td><button class="delete-result" data-id="${r.id}">Delete</button></td>`;
+              tbody.appendChild(tr);
+            });
+            table.appendChild(tbody);
+            evDiv.appendChild(table);
+          }
+
+          container.appendChild(evDiv);
+        });
+      }
+
+      function renderAll() {
+        renderEvents();
+        renderParticipants();
+        renderScoreboard();
+      }
+
+      // Actions
+      function addEvent(name) {
+        if (!name) return;
+        state.events.push({ id: id('ev'), name: name.trim() });
+        save();
+        renderAll();
+      }
+
+      function removeEvent(evId) {
+        state.events = state.events.filter(e => e.id !== evId);
+        state.participants = state.participants.filter(p => p.eventId !== evId);
+        state.results = state.results.filter(r => r.eventId !== evId);
+        save();
+        renderAll();
+      }
+
+      function addParticipant(name, team, eventId) {
+        if (!name || !eventId) return;
+        state.participants.push({
+          id: id('p'),
+          name: name.trim(),
+          team: team ? team.trim() : '',
+          eventId
+        });
+        save();
+        renderAll();
+      }
+
+      function removeParticipant(pid) {
+        state.participants = state.participants.filter(p => p.id !== pid);
+        state.results = state.results.filter(r => r.participantId !== pid);
+        save();
+        renderAll();
+      }
+
+      function addResultForParticipant(pid) {
+        const p = state.participants.find(x => x.id === pid);
+        if (!p) return;
+        const val = prompt(`Enter result for ${p.name} (${p.team || 'no team'}). Example: 11.2s or 4.5m`);
+        if (!val) return;
+        state.results.push({
+          id: id('res'),
+          eventId: p.eventId,
+          participantId: pid,
+          result: val.trim(),
+          timestamp: Date.now()
+        });
+        save();
+        renderAll();
+      }
+
+      function removeResult(rid) {
+        if (!rid) return;
+        state.results = state.results.filter(r => r.id !== rid);
+        save();
+        renderAll();
+      }
+
+      // Encode/decode state to/from URL-friendly base64
+      function encodeStateForUrl(s) {
+        try {
+          return btoa(unescape(encodeURIComponent(JSON.stringify(s))));
+        } catch (e) {
+          return '';
+        }
+      }
+
+      function decodeStateFromUrl(str) {
+        try {
+          return JSON.parse(decodeURIComponent(escape(atob(str))));
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function getShareUrl() {
+        const encoded = encodeStateForUrl(state);
+        return location.origin + location.pathname + '#data=' + encoded;
+      }
+
+      function shareCurrentUrl() {
+        const url = getShareUrl();
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(url)
+            .then(() => alert('Shareable URL copied to clipboard'))
+            .catch(() => prompt('Copy this URL', url));
+        } else {
+          prompt('Copy this URL', url);
+        }
+      }
+
+      function loadStateFromHash() {
+        try {
+          const h = location.hash || '';
+          if (!h.startsWith('#data=')) return false;
+          const payload = h.slice(6);
+          if (!payload) return false;
+          const parsed = decodeStateFromUrl(payload);
+          if (parsed && typeof parsed === 'object') {
+            state = parsed;
+            save();
+            return true;
+          }
+        } catch (e) { }
+        return false;
+      }
+
+      // Export / Import
+      function exportData() {
+        const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'athletics-data.json';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      }
+
+      function importDataFile(file) {
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = e => {
+          try {
+            const parsed = JSON.parse(e.target.result);
+            if (parsed && typeof parsed === 'object') {
+              state = parsed;
+              save();
+              renderAll();
+            } else alert('Invalid file');
+          } catch (err) {
+            alert('Failed to parse JSON');
+          }
+        };
+        reader.readAsText(file);
+      }
+
+      // Events
+      function attachHandlers() {
+        elements.addEventBtn.addEventListener('click', () => {
+          addEvent(elements.newEventName.value);
+          elements.newEventName.value = '';
+        });
+
+        elements.eventsList.addEventListener('click', e => {
+          if (e.target.matches('.remove-event')) removeEvent(e.target.dataset.id);
+        });
+
+        elements.participantForm.addEventListener('submit', e => {
+          e.preventDefault();
+          addParticipant(
+            elements.participantName.value,
+            elements.participantTeam.value,
+            elements.participantEvent.value
+          );
+          elements.participantName.value = '';
+          elements.participantTeam.value = '';
+          elements.participantEvent.value = '';
+        });
+
+        elements.participantsList.addEventListener('click', e => {
+          if (e.target.matches('.add-result'))
+            addResultForParticipant(e.target.dataset.id);
+          if (e.target.matches('.remove-participant'))
+            removeParticipant(e.target.dataset.id);
+        });
+
+        elements.scoreboardContainer.addEventListener('click', e => {
+          if (e.target.matches('.delete-result')) {
+            if (confirm('Delete this result?')) removeResult(e.target.dataset.id);
+          }
+        });
+
+        elements.shareBtn && elements.shareBtn.addEventListener('click', shareCurrentUrl);
+        elements.exportBtn.addEventListener('click', exportData);
+        elements.importFile.addEventListener('change', ev =>
+          importDataFile(ev.target.files[0])
+        );
+      }
+
+      // Init
+      function init() {
+        const loadedFromHash = loadStateFromHash();
+        if (!loadedFromHash) load();
+        attachHandlers();
+        renderAll();
+      }
+
+      init();
+    })();
+  </script>
+</body>
+
+</html>
